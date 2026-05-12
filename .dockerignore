@@ -1,0 +1,17 @@
+.git
+.github
+node_modules
+.angular
+dist
+target
+coverage
+test-results
+playwright-report
+cypress/videos
+cypress/screenshots
+terraform
+k8s
+e2e
+performance
+*.log
+

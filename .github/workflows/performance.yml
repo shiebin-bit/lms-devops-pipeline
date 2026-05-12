@@ -1,0 +1,41 @@
+name: Performance
+
+on:
+  workflow_dispatch:
+    inputs:
+      host:
+        description: "LMS host without protocol, for example 34.126.1.2"
+        required: true
+        type: string
+  schedule:
+    - cron: "30 18 * * *"
+
+permissions:
+  contents: read
+
+jobs:
+  jmeter:
+    name: JMeter Smoke
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Download JMeter
+        run: |
+          curl -L https://archive.apache.org/dist/jmeter/binaries/apache-jmeter-5.6.3.tgz -o jmeter.tgz
+          tar -xzf jmeter.tgz
+      - name: Run JMeter smoke test
+        run: |
+          ./apache-jmeter-5.6.3/bin/jmeter -n \
+            -t performance/jmeter/lms-smoke.jmx \
+            -JLMS_HOST="${{ inputs.host || vars.LMS_HOST }}" \
+            -JFRONTEND_PORT=30420 \
+            -JGATEWAY_PORT=30600 \
+            -l jmeter-results.jtl
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jmeter-results
+          path: jmeter-results.jtl

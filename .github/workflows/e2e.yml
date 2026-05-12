@@ -1,0 +1,53 @@
+name: E2E
+
+on:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: "Frontend URL, for example http://<GCP_VM_IP>:30420"
+        required: true
+        type: string
+  schedule:
+    - cron: "0 18 * * *"
+
+permissions:
+  contents: read
+
+jobs:
+  cypress:
+    name: Cypress
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: e2e
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install Cypress
+        run: npm install --no-save cypress
+      - name: Run Cypress smoke tests
+        env:
+          LMS_BASE_URL: ${{ inputs.base_url || vars.LMS_BASE_URL }}
+        run: npx cypress run
+
+  playwright:
+    name: Playwright
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: e2e
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install Playwright
+        run: |
+          npm install --no-save @playwright/test
+          npx playwright install --with-deps chromium
+      - name: Run Playwright smoke tests
+        env:
+          LMS_BASE_URL: ${{ inputs.base_url || vars.LMS_BASE_URL }}
+        run: npx playwright test

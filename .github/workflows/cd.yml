@@ -1,0 +1,128 @@
+name: CD
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: "GHCR tag to deploy. Defaults to the workflow commit SHA."
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  IMAGE_NAMESPACE: ghcr.io/shiebin-bit/lms-devops-pipeline
+  TF_VAR_project_id: ${{ vars.GCP_PROJECT_ID }}
+  TF_VAR_region: asia-southeast1
+  TF_VAR_zone: asia-southeast1-a
+  TF_VAR_ssh_user: ubuntu
+  TF_VAR_ssh_public_key: ${{ secrets.GCE_SSH_PUBLIC_KEY }}
+  GHCR_READ_TOKEN: ${{ secrets.GHCR_READ_TOKEN }}
+  MYSQL_ROOT_PASSWORD: ${{ secrets.MYSQL_ROOT_PASSWORD }}
+
+jobs:
+  deploy:
+    name: Deploy to Google Cloud k3s
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Resolve image tag
+        run: |
+          if [ -n "${{ inputs.image_tag }}" ]; then
+            echo "DEPLOY_TAG=${{ inputs.image_tag }}" >> "$GITHUB_ENV"
+          else
+            echo "DEPLOY_TAG=${{ github.sha }}" >> "$GITHUB_ENV"
+          fi
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+      - name: Terraform init
+        run: |
+          terraform -chdir=terraform init \
+            -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" \
+            -backend-config="prefix=lms/k3s"
+      - name: Terraform apply
+        run: terraform -chdir=terraform apply -auto-approve
+      - name: Read VM IP
+        run: echo "GCE_IP=$(terraform -chdir=terraform output -raw instance_external_ip)" >> "$GITHUB_ENV"
+      - name: Configure SSH
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.GCE_SSH_PRIVATE_KEY }}" > ~/.ssh/lms_k3s
+          chmod 600 ~/.ssh/lms_k3s
+          for i in {1..30}; do
+            if ssh-keyscan -H "$GCE_IP" >> ~/.ssh/known_hosts 2>/dev/null; then
+              exit 0
+            fi
+            sleep 5
+          done
+          exit 1
+      - name: Wait for k3s
+        run: |
+          for i in {1..30}; do
+            if ssh -i ~/.ssh/lms_k3s "$TF_VAR_ssh_user@$GCE_IP" 'sudo k3s kubectl get nodes'; then
+              exit 0
+            fi
+            sleep 10
+          done
+          exit 1
+      - name: Copy manifests
+        run: |
+          ssh -i ~/.ssh/lms_k3s "$TF_VAR_ssh_user@$GCE_IP" 'rm -rf /tmp/lms-k8s && mkdir -p /tmp/lms-k8s'
+          scp -i ~/.ssh/lms_k3s -r k8s/* "$TF_VAR_ssh_user@$GCE_IP:/tmp/lms-k8s/"
+      - name: Deploy manifests and images
+        run: |
+          ssh -i ~/.ssh/lms_k3s "$TF_VAR_ssh_user@$GCE_IP" \
+            "IMAGE_NAMESPACE='$IMAGE_NAMESPACE' DEPLOY_TAG='$DEPLOY_TAG' GHCR_READ_TOKEN='$GHCR_READ_TOKEN' MYSQL_ROOT_PASSWORD='$MYSQL_ROOT_PASSWORD' bash -s" <<'EOF'
+          set -euo pipefail
+          sudo k3s kubectl apply -f /tmp/lms-k8s/namespace.yaml
+
+          if [ -z "${MYSQL_ROOT_PASSWORD:-}" ]; then
+            echo "MYSQL_ROOT_PASSWORD secret is required for deployment." >&2
+            exit 1
+          fi
+
+          sudo k3s kubectl -n lms create secret generic lms-secrets \
+            --from-literal=MYSQL_ROOT_PASSWORD="$MYSQL_ROOT_PASSWORD" \
+            --from-literal=SPRING_DATASOURCE_USERNAME='root' \
+            --from-literal=SPRING_DATASOURCE_PASSWORD="$MYSQL_ROOT_PASSWORD" \
+            --dry-run=client -o yaml | sudo k3s kubectl apply -f -
+
+          if [ -n "${GHCR_READ_TOKEN:-}" ]; then
+            sudo k3s kubectl -n lms create secret docker-registry ghcr-pull-secret \
+              --docker-server=ghcr.io \
+              --docker-username=shiebin-bit \
+              --docker-password="$GHCR_READ_TOKEN" \
+              --docker-email=actions@github.com \
+              --dry-run=client -o yaml | sudo k3s kubectl apply -f -
+            sudo k3s kubectl -n lms patch serviceaccount default \
+              -p '{"imagePullSecrets":[{"name":"ghcr-pull-secret"}]}'
+          fi
+
+          sudo k3s kubectl apply -f /tmp/lms-k8s/configmap.yaml
+          sudo k3s kubectl apply -f /tmp/lms-k8s/mysql.yaml
+          sudo k3s kubectl apply -f /tmp/lms-k8s/eureka-server.yaml
+          sudo k3s kubectl apply -f /tmp/lms-k8s/backend-services.yaml
+          sudo k3s kubectl apply -f /tmp/lms-k8s/frontend.yaml
+
+          for svc in eureka-server api-gateway auth-service user-service course-service enrollment-service assessment-service; do
+            sudo k3s kubectl -n lms set image deployment/$svc $svc="$IMAGE_NAMESPACE/$svc:$DEPLOY_TAG"
+          done
+          sudo k3s kubectl -n lms set image deployment/frontend frontend="$IMAGE_NAMESPACE/frontend:$DEPLOY_TAG"
+
+          sudo k3s kubectl -n lms rollout status deployment/mysql --timeout=300s
+          sudo k3s kubectl -n lms rollout status deployment/eureka-server --timeout=300s
+          sudo k3s kubectl -n lms rollout status deployment/api-gateway --timeout=300s
+          sudo k3s kubectl -n lms rollout status deployment/frontend --timeout=300s
+          sudo k3s kubectl -n lms get pods
+          EOF
+      - name: Print URLs
+        run: |
+          echo "Frontend: http://$GCE_IP:30420"
+          echo "API Gateway: http://$GCE_IP:30600"
+          echo "Eureka: http://$GCE_IP:30761"
