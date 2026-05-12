@@ -20,14 +20,14 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: lms-frontend-module
+        working-directory: frontend
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 20
           cache: npm
-          cache-dependency-path: lms-frontend-module/package-lock.json
+          cache-dependency-path: frontend/package-lock.json
       - run: npm ci
       - run: npm run build
       - run: npm run test:ci
@@ -39,7 +39,7 @@ jobs:
           SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
         with:
           command: test
-          args: --file=lms-frontend-module/package.json
+          args: --file=frontend/package.json
 
   backend:
     name: Maven JUnit/Mockito
@@ -57,7 +57,7 @@ jobs:
           - assessment-service
     defaults:
       run:
-        working-directory: ${{ matrix.service }}
+        working-directory: backend/${{ matrix.service }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -74,7 +74,7 @@ jobs:
           SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
         with:
           command: test
-          args: --file=${{ matrix.service }}/pom.xml
+          args: --file=backend/${{ matrix.service }}/pom.xml
 
   docker:
     name: Build and Push Images
@@ -86,28 +86,28 @@ jobs:
       matrix:
         include:
           - name: frontend
-            context: lms-frontend-module
+            context: frontend
             type: node
           - name: eureka-server
-            context: eureka-server
+            context: backend/eureka-server
             type: maven
           - name: api-gateway
-            context: api-gateway
+            context: backend/api-gateway
             type: maven
           - name: auth-service
-            context: auth-service
+            context: backend/auth-service
             type: maven
           - name: user-service
-            context: user-service
+            context: backend/user-service
             type: maven
           - name: course-service
-            context: course-service
+            context: backend/course-service
             type: maven
           - name: enrollment-service
-            context: enrollment-service
+            context: backend/enrollment-service
             type: maven
           - name: assessment-service
-            context: assessment-service
+            context: backend/assessment-service
             type: maven
     steps:
       - uses: actions/checkout@v4
@@ -122,7 +122,7 @@ jobs:
         with:
           node-version: 20
           cache: npm
-          cache-dependency-path: lms-frontend-module/package-lock.json
+          cache-dependency-path: frontend/package-lock.json
       - name: Package Maven service
         if: matrix.type == 'maven'
         working-directory: ${{ matrix.context }}

@@ -16,10 +16,10 @@ services:
       start_period: 120s
     volumes:
       - mysql-data:/var/lib/mysql
-      - ./init-db.sql:/docker-entrypoint-initdb.d/init-db.sql
+      - ./database/init-db.sql:/docker-entrypoint-initdb.d/init-db.sql
 
   eureka-server:
-    build: ./eureka-server
+    build: ./backend/eureka-server
     ports:
       - "8761:8761"
     networks:
@@ -32,7 +32,7 @@ services:
       start_period: 240s
 
   api-gateway:
-    build: ./api-gateway
+    build: ./backend/api-gateway
     ports:
       - "8600:8600"
     depends_on:
@@ -44,7 +44,7 @@ services:
       - EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE=http://eureka-server:8761/eureka
 
   auth-service:
-    build: ./auth-service
+    build: ./backend/auth-service
     ports:
       - "8601:8601"
     depends_on:
@@ -61,7 +61,7 @@ services:
       - SPRING_DATASOURCE_PASSWORD=${MYSQL_ROOT_PASSWORD:-change-me}
 
   user-service:
-    build: ./user-service
+    build: ./backend/user-service
     ports:
       - "8602:8602"
     depends_on:
@@ -78,7 +78,7 @@ services:
       - SPRING_DATASOURCE_PASSWORD=${MYSQL_ROOT_PASSWORD:-change-me}
 
   course-service:
-    build: ./course-service
+    build: ./backend/course-service
     ports:
       - "8603:8603"
     depends_on:
@@ -95,7 +95,7 @@ services:
       - SPRING_DATASOURCE_PASSWORD=${MYSQL_ROOT_PASSWORD:-change-me}
 
   enrollment-service:
-    build: ./enrollment-service
+    build: ./backend/enrollment-service
     ports:
       - "8604:8604"
     depends_on:
@@ -112,7 +112,7 @@ services:
       - SPRING_DATASOURCE_PASSWORD=${MYSQL_ROOT_PASSWORD:-change-me}
 
   assessment-service:
-    build: ./assessment-service
+    build: ./backend/assessment-service
     ports:
       - "8605:8605"
     depends_on:
@@ -129,7 +129,7 @@ services:
       - SPRING_DATASOURCE_PASSWORD=${MYSQL_ROOT_PASSWORD:-change-me}
 
   frontend:
-    build: ./lms-frontend-module
+    build: ./frontend
     ports:
       - "4200:4200"
     depends_on:

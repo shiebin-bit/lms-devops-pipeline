@@ -6,17 +6,29 @@ Learning Management System built with Angular and Spring Boot microservices, pre
 
 | Component | Port | Purpose |
 | --- | --- | --- |
-| `lms-frontend-module` | `4200` / NodePort `30420` | Angular UI |
-| `api-gateway` | `8600` / NodePort `30600` | Spring Cloud Gateway |
-| `eureka-server` | `8761` / NodePort `30761` | Service discovery |
-| `auth-service` | `8601` | Login and registration |
-| `user-service` | `8602` | User management |
-| `course-service` | `8603` | Courses and assignments |
-| `enrollment-service` | `8604` | Enrollments |
-| `assessment-service` | `8605` | Assessments |
+| `frontend/` | `4200` / NodePort `30420` | Angular UI |
+| `backend/api-gateway` | `8600` / NodePort `30600` | Spring Cloud Gateway |
+| `backend/eureka-server` | `8761` / NodePort `30761` | Service discovery |
+| `backend/auth-service` | `8601` | Login and registration |
+| `backend/user-service` | `8602` | User management |
+| `backend/course-service` | `8603` | Courses and assignments |
+| `backend/enrollment-service` | `8604` | Enrollments |
+| `backend/assessment-service` | `8605` | Assessments |
 | `mysql` | `3306` | LMS databases |
 
 The Angular app calls the API gateway using the current browser hostname on port `8600`, so it works locally and from the GCP VM external IP.
+
+## Project Structure
+
+```text
+backend/      Spring Boot microservices and Maven projects
+frontend/     Angular application
+database/     Local MySQL seed script for Docker Compose
+k8s/          Kubernetes manifests for k3s
+terraform/    Google Cloud VM and k3s infrastructure
+e2e/          Cypress and Playwright smoke tests
+performance/ JMeter smoke test plan
+```
 
 ## Local Docker Run
 

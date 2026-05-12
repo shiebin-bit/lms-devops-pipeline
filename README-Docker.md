@@ -4,6 +4,11 @@
 - Docker and Docker Compose installed
 - Java 17 (for building)
 
+## Structure
+- Backend services are under `backend/`.
+- The Angular frontend is under `frontend/`.
+- The Docker Compose MySQL seed file is `database/init-db.sql`.
+
 ## Quick Start
 
 1. **Build all services:**

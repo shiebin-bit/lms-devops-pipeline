@@ -7,9 +7,9 @@ services=("eureka-server" "api-gateway" "auth-service" "user-service" "course-se
 
 for service in "${services[@]}"; do
     echo "Building $service..."
-    cd "$service"
+    cd "backend/$service"
     ./mvnw clean package spring-boot:repackage -DskipTests
-    cd ..
+    cd ../..
 done
 
 echo "All services built successfully!"
